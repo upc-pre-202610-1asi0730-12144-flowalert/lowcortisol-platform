@@ -1,122 +1,43 @@
 # LowCortisol Platform
 
-Backend ASP.NET Core for the LowCortisol modular monolith.
+A UPC team API for monitoring water and gas sensors and organizing the response to anomalies. The application models sites and devices, evaluates readings against thresholds, and records alerts and incidents.
 
-## Run
+**Stack** · .NET 10, ASP.NET Core, Entity Framework Core, PostgreSQL, Docker, and Swagger/OpenAPI.
 
-```powershell
-dotnet restore .\LowCortisol.Platform.API\LowCortisol.Platform.API.csproj
-dotnet run --project .\LowCortisol.Platform.API\LowCortisol.Platform.API.csproj
+## Architecture
+
+```mermaid
+flowchart TD
+    A["REST controllers"] --> B["Workplace and DeviceControl"]
+    A --> C["Monitoring and Notification"]
+    B --> D["Persistence adapters"]
+    C --> D
+    D --> E["PostgreSQL"]
 ```
 
-Development URLs from `launchSettings.json`:
+Kirk Quiliano contributed [device-control REST endpoints](https://github.com/upc-pre-202610-1asi0730-12144-flowalert/lowcortisol-platform/commit/aace169a92eac525c0624560a94a09014970b6a3), [device command queries](https://github.com/upc-pre-202610-1asi0730-12144-flowalert/lowcortisol-platform/commit/4b191f475), and [valve operation queries](https://github.com/upc-pre-202610-1asi0730-12144-flowalert/lowcortisol-platform/commit/3412e9bce). The [bounded-context status](docs/bounded-context-status.md) tracks which modules expose REST endpoints. Plan and Support are future backend areas.
 
-- HTTP: `http://localhost:5077`
-- HTTPS: `https://localhost:7005`
+## Run locally
 
-## PostgreSQL
+Install the .NET 10 SDK. For persistence checks, run a local PostgreSQL instance and set `ConnectionStrings__DefaultConnection` in your shell to its connection string. For a local demonstration without PostgreSQL, set `Persistence__Provider=InMemory`.
 
-Development uses PostgreSQL by default. Configure the local connection string in
-`LowCortisol.Platform.API/appsettings.Development.json`:
-
-```json
-"ConnectionStrings": {
-  "DefaultConnection": "Host=localhost;Port=5432;Database=lowcortisol_db;Username=postgres;Password=123456789"
-}
+```sh
+dotnet restore LowCortisol.Platform.API/LowCortisol.Platform.API.csproj
+dotnet run --project LowCortisol.Platform.API/LowCortisol.Platform.API.csproj --launch-profile http
 ```
 
-Do not place production credentials in source. For production, provide
-`DATABASE_URL`, `ConnectionStrings__DefaultConnection` or the `DATABASE_*`
-environment variables through Render or a secure deployment secret store.
+Swagger UI runs at `http://localhost:5077/swagger`. The OpenAPI document is at `/swagger/v1/swagger.json`. For production database configuration, the platform accepts `DATABASE_URL`, `ConnectionStrings__DefaultConnection`, or the deployment’s `DATABASE_*` settings.
 
-## Persistence Provider
+### PostgreSQL migrations and seed data
 
-Default development provider:
+With `dotnet-ef` installed, apply existing migrations using:
 
-```json
-"Persistence": {
-  "Provider": "PostgreSQL",
-  "CreateDatabaseOnStartup": true,
-  "SeedOnStartup": true
-}
+```sh
+dotnet ef database update --project LowCortisol.Platform.API/LowCortisol.Platform.API.csproj
 ```
 
-Set `Persistence:Provider` to `InMemory` to use the demo adapter without
-PostgreSQL. The InMemory adapter is kept as fallback/demo and should not replace
-the PostgreSQL adapter for persistence QA.
+Development can create the database on startup. With `Persistence__SeedOnStartup=true`, the demo seeder populates sites, devices, readings, alerts, and incidents when the database has no sites.
 
-When `CreateDatabaseOnStartup` is `true`, the API creates the local PostgreSQL
-database `lowcortisol_db` if it does not exist. This is intended for local
-development only and is disabled in production.
+## Manual verification
 
-## Migrations
-
-Install EF tooling if needed:
-
-```powershell
-dotnet tool install --global dotnet-ef
-```
-
-Create the operational model migration:
-
-```powershell
-dotnet ef migrations add InitialLowCortisolOperationalModel `
-  --project .\LowCortisol.Platform.API\LowCortisol.Platform.API.csproj `
-  --output-dir Shared\Infrastructure\Persistence\EntityFrameworkCore\Migrations
-```
-
-Apply migrations:
-
-```powershell
-dotnet ef database update `
-  --project .\LowCortisol.Platform.API\LowCortisol.Platform.API.csproj
-```
-
-## Demo Seed
-
-`DatabaseSeeder` runs only when `Persistence:SeedOnStartup` is `true` and the
-database has no `Site` records. The demo seed prepares:
-
-- Workplace physical model: site, rooms and device groups.
-- DeviceControl: hub, water/gas sensors and valve.
-- Monitoring: warning/critical thresholds, readings and anomalies.
-- Notification: active `in_app` channel, critical alert, incident and delivery.
-
-## Swagger / OpenAPI
-
-Available in local and deployed environments:
-
-- OpenAPI JSON: `http://localhost:5077/swagger/v1/swagger.json`
-- Swagger UI: `http://localhost:5077/swagger`
-
-For Render, use the deployed service URL with the same paths:
-
-- OpenAPI JSON: `https://<render-service>.onrender.com/swagger/v1/swagger.json`
-- Swagger UI: `https://<render-service>.onrender.com/swagger`
-
-## Bounded Context Status
-
-The backend exposes real REST contracts only for implemented platform contexts.
-Plan and Support are documented as product contexts prepared for future backend
-implementation; no fake controllers or placeholder endpoints are exposed.
-
-See [docs/bounded-context-status.md](docs/bounded-context-status.md).
-
-## Manual QA Flow
-
-Use Swagger to validate:
-
-1. `GET /api/v1/sites`
-2. `GET /api/v1/sites/{siteId}/physical-model`
-3. `GET /api/v1/monitoring/summary`
-4. `GET /api/v1/thresholds/active`
-5. `POST /api/v1/readings`
-6. `GET /api/v1/anomalies/open`
-7. `GET /api/v1/alerts/open`
-8. `GET /api/v1/incidents/open`
-9. `GET /api/v1/notifications/summary`
-10. `POST /api/v1/anomalies/{id}/resolve`
-11. `POST /api/v1/alerts/{id}/acknowledge`
-12. `POST /api/v1/alerts/{id}/resolve`
-13. `POST /api/v1/incidents/{id}/resolve`
-14. `POST /api/v1/incidents/{id}/close`
+From Swagger, list sites, inspect a site’s physical model, then compare `/api/v1/monitoring/summary`, `/api/v1/thresholds/active`, and the open anomalies, alerts, and incidents. Use test records for write actions. This is a team coursework snapshot with local and [container](Dockerfile) workflows.
